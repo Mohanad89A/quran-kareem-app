@@ -1,0 +1,94 @@
+name: Build Quran APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: 'نوع البناء (debug أو release)'
+        required: true
+        default: 'debug'
+        type: choice
+        options:
+          - debug
+          - release
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Prepare web assets
+        run: |
+          set -e
+          mkdir -p www/icons www/fonts
+          for f in index.html manifest.json; do
+            [ -f "$f" ] && cp -f "$f" www/
+          done
+          for icon in icon-192.png icon-512.png; do
+            [ -f "$icon" ] && cp -f "$icon" www/icons/
+          done
+          shopt -s nullglob
+          fonts=(*.ttf)
+          [ ${#fonts[@]} -gt 0 ] && cp -f "${fonts[@]}" www/fonts/
+
+      - name: Install Capacitor
+        run: |
+          npm init -y >/dev/null 2>&1 || true
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+
+      - name: Configure Capacitor
+        run: |
+          cat << 'EOF' > capacitor.config.json
+          {
+            "appId": "com.quran.kareem.mohanad",
+            "appName": "القرآن الكريم",
+            "webDir": "www",
+            "bundledWebRuntime": false
+          }
+          EOF
+
+      - name: Add and sync Android
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Build APK
+        id: build_apk
+        run: |
+          set -e
+          cd android
+          chmod +x gradlew
+          if [ "${{ inputs.build_type }}" = "release" ]; then
+            ./gradlew assembleRelease
+            echo "apk_path=android/app/build/outputs/apk/release/app-release-unsigned.apk" >> "$GITHUB_OUTPUT"
+          else
+            ./gradlew assembleDebug
+            echo "apk_path=android/app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: quran-app-${{ inputs.build_type }}-run-${{ github.run_number }}
+          path: ${{ steps.build_apk.outputs.apk_path }}
+          if-no-files-found: error
