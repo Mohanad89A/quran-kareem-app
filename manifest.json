@@ -1,0 +1,10 @@
+{
+  "name": "القرآن الكريم",
+  "short_name": "القرآن الكريم",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0b1912",
+  "theme_color": "#0d2418",
+  "dir": "rtl",
+  "lang": "ar"
+}
